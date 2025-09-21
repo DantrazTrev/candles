@@ -1,0 +1,100 @@
+import SwiftUI
+
+@available(macOS 13.0, *)
+@main
+struct CandleApp: App {
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+                .frame(minWidth: 800, minHeight: 600)
+                .navigationTitle("🕯️ Candle App")
+        }
+        .windowStyle(.automatic)
+        .windowToolbarStyle(.unified)
+
+        if #available(macOS 13.0, *) {
+            MenuBarExtra("🕯️", systemImage: "candle.fill") {
+                MenuBarView()
+            }
+        }
+    }
+}
+
+struct MenuBarView: View {
+    @StateObject private var discovery = WizLightDiscovery()
+    @StateObject private var controller = WizLightController()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("🕯️ Candle App")
+                .font(.headline)
+                .padding(.horizontal)
+
+            Divider()
+
+            Button("🔄 Toggle All Lights") {
+                Task {
+                    try? await controller.toggleAllLights(lights: discovery.discoveredLights)
+                }
+            }
+
+            Button("⚫ Turn All Off") {
+                Task {
+                    try await withThrowingTaskGroup(of: Void.self) { group in
+                        for light in discovery.discoveredLights {
+                            group.addTask {
+                                try await controller.turnOff(light: light)
+                            }
+                        }
+                        for try await _ in group {}
+                    }
+                }
+            }
+
+            Button("🔍 Discover Lights") {
+                Task {
+                    await discovery.discoverLights()
+                }
+            }
+
+            Divider()
+
+            if discovery.discoveredLights.isEmpty {
+                Text("No lights found")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal)
+            } else {
+                ForEach(discovery.discoveredLights.prefix(5), id: \.ip) { light in
+                    Button("\(light.isOn ? "💡" : "⚫") \(light.ip)") {
+                        Task {
+                            try? await controller.toggleLight(light: light)
+                        }
+                    }
+                }
+
+                if discovery.discoveredLights.count > 5 {
+                    Text("... and \(discovery.discoveredLights.count - 5) more")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal)
+                }
+            }
+
+            Divider()
+
+            Button("Open Main App") {
+                if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Bundle.main.bundleIdentifier!) {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+
+            Button("Quit") {
+                NSApplication.shared.terminate(nil)
+            }
+        }
+        .task {
+            await discovery.discoverLights()
+        }
+    }
+}
